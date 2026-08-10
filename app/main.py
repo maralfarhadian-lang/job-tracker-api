@@ -26,3 +26,11 @@ def create_job(job: JobPost):
     job.id = job_id_counter
     jobs.append(job)
     return job
+
+@app.delete("/jobs/{job_id}")
+def delete_job(job_id : int):
+    for job in jobs:
+        if job.id == job_id :
+            jobs.remove(job)
+            return {"message" : "job deleted"}
+    return {"error" : "job not found "} 
