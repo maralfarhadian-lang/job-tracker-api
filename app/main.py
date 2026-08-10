@@ -34,3 +34,14 @@ def delete_job(job_id : int):
             jobs.remove(job)
             return {"message" : "job deleted"}
     return {"error" : "job not found "} 
+
+@app.put("/jobs/{job_id}")
+def update_job(job_id : int , updated_job : JobPost):
+    for job in jobs:
+        if job.id == job_id :
+            job.title = updated_job.title
+            job.company =updated_job.company 
+            return job
+    return {"error" : "job not found"}
+
+   
