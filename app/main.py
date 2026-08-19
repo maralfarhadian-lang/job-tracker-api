@@ -1,7 +1,12 @@
-from fastapi import FastAPI
+from fastapi import FastAPI , HTTPException , Depends
 from pydantic import BaseModel
-app=FastAPI()
+from app.database import Base , engine ,get_db
+from app import models
+from sqlalchemy.orm import Session 
 
+app=FastAPI()
+Base.metadata.create_all(bind=engine)
+ 
 jobs=[]
 job_id_counter=0
 
@@ -15,17 +20,17 @@ def health_check():
     return {"status":"ok"}
 
 @app.get("/jobs")
-def get_jobs():
-    return jobs
+def get_jobs(db:Session = Depends(get_db)):
+    return db.query(models.Job).all()
 
 
 @app.post("/jobs")
-def create_job(job: JobPost):
-    global job_id_counter
-    job_id_counter +=1
-    job.id = job_id_counter
-    jobs.append(job)
-    return job
+def create_job(job: JobPost , db: Session =Depends(get_db)):
+    new_job=models.Job(title=job.title , company=job.company)
+    db.add(new_job)
+    db.commit()
+    db.refresh(new_job)
+    return new_job
 
 @app.delete("/jobs/{job_id}")
 def delete_job(job_id : int):
@@ -33,7 +38,7 @@ def delete_job(job_id : int):
         if job.id == job_id :
             jobs.remove(job)
             return {"message" : "job deleted"}
-    return {"error" : "job not found "} 
+    raise HTTPException(status_code=404 , detail=" job not found") 
 
 @app.put("/jobs/{job_id}")
 def update_job(job_id : int , updated_job : JobPost):
@@ -42,6 +47,6 @@ def update_job(job_id : int , updated_job : JobPost):
             job.title = updated_job.title
             job.company =updated_job.company 
             return job
-    return {"error" : "job not found"}
+    raise HTTPException(status_code=404 , detail=" job not found")
 
    
