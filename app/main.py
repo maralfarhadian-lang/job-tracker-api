@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session
 app=FastAPI()
 Base.metadata.create_all(bind=engine)
  
-jobs=[]
-job_id_counter=0
+
 
 class JobPost(BaseModel):
     id:int | None =None
@@ -33,20 +32,21 @@ def create_job(job: JobPost , db: Session =Depends(get_db)):
     return new_job
 
 @app.delete("/jobs/{job_id}")
-def delete_job(job_id : int):
-    for job in jobs:
-        if job.id == job_id :
-            jobs.remove(job)
-            return {"message" : "job deleted"}
-    raise HTTPException(status_code=404 , detail=" job not found") 
+def delete_job(job_id : int , db :Session =Depends(get_db)):
+    job=db.query(models.Job).filter(models.Job.id== job_id).first()
+    if job is None:
+        raise HTTPException(status_code=404 ,detail="job not found")
+    db.delete(job)
+    db.commit()
+    return {"message":"job deleted"}
 
 @app.put("/jobs/{job_id}")
-def update_job(job_id : int , updated_job : JobPost):
-    for job in jobs:
-        if job.id == job_id :
-            job.title = updated_job.title
-            job.company =updated_job.company 
-            return job
-    raise HTTPException(status_code=404 , detail=" job not found")
-
-   
+def update_job(job_id : int , updated_job : JobPost ,db :Session =Depends(get_db)):
+    job=db.query(models.Job).filter(models.Job.id== job_id).first()
+    if job is None:
+        raise HTTPException(status_code=404 ,detail="job not found")
+    job.title =updated_job.title
+    job.company = updated_job.company
+    db.commit()
+    db.refresh(job)
+    return job
