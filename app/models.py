@@ -15,3 +15,9 @@ class Job(Base):
     title = Column(String ,index=True )
     company_id= Column(Integer , ForeignKey("companies.id"))
     company = relationship("Company")
+
+class User(Base):
+    __tablename__="users"
+    id= Column(Integer , primary_key= True ,index= True)
+    username=Column(String , unique= True, index= True)
+    hashed_password=Column(String)

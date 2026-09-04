@@ -1,3 +1,4 @@
+from app.security import hash_password
 from fastapi import FastAPI , HTTPException , Depends
 from pydantic import BaseModel
 from app.database import Base , engine ,get_db
@@ -18,8 +19,9 @@ class JobPost(BaseModel):
     title:str
     company_id:int
     
-    
-    
+class UserRegister(BaseModel):
+    username:str
+    password:str
 
 
 @app.get("/companies")
@@ -44,8 +46,12 @@ def create_company(company: CompanyPost , db: Session =Depends(get_db)):
     return new_company
 
 @app.post("/jobs")
-def create_job(job: JobPost , db: Session =Depends(get_db)):
-    new_job=models.Job(title=job.title , company_id=job.company_id)
+def create_job(job: JobPost, db: Session = Depends(get_db)):
+    company = db.query(models.Company).filter(models.Company.id == job.company_id).first()
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+
+    new_job = models.Job(title=job.title, company_id=job.company_id)
     db.add(new_job)
     db.commit()
     db.refresh(new_job)
@@ -62,13 +68,30 @@ def delete_job(job_id : int , db :Session =Depends(get_db)):
 
 
 @app.put("/jobs/{job_id}")
-def update_job(job_id : int , updated_job : JobPost ,db :Session =Depends(get_db)):
-    job=db.query(models.Job).filter(models.Job.id== job_id).first()
+def update_job(job_id: int, updated_job: JobPost, db: Session = Depends(get_db)):
+    job = db.query(models.Job).filter(models.Job.id == job_id).first()
     if job is None:
-        raise HTTPException(status_code=404 ,detail="job not found")
-    job.title =updated_job.title
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    company = db.query(models.Company).filter(models.Company.id == updated_job.company_id).first()
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+
+    job.title = updated_job.title
     job.company_id = updated_job.company_id
     db.commit()
     db.refresh(job)
     return job
 
+@app.post("/register")
+def register(user: UserRegister, db: Session = Depends(get_db)):
+    existing_user = db.query(models.User).filter(models.User.username == user.username).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Username already registered")
+
+    hashed_pw = hash_password(user.password)
+    new_user = models.User(username=user.username, hashed_password=hashed_pw)
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    return {"message": "User created successfully"}
