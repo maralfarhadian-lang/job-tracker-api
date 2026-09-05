@@ -1,9 +1,11 @@
-from app.security import hash_password
+from app.security import hash_password ,verify_password , create_access_token , get_current_user
 from fastapi import FastAPI , HTTPException , Depends
 from pydantic import BaseModel
 from app.database import Base , engine ,get_db
 from app import models
 from sqlalchemy.orm import Session 
+from pydantic import BaseModel , Field
+from fastapi.security import OAuth2PasswordRequestForm
 
 app=FastAPI()
 Base.metadata.create_all(bind=engine)
@@ -21,8 +23,12 @@ class JobPost(BaseModel):
     
 class UserRegister(BaseModel):
     username:str
-    password:str
+    password:str =Field( ...,min_length=6 ,max_length=72 )
 
+
+class UserLogin(BaseModel):
+    username:str
+    password:str
 
 @app.get("/companies")
 def get_companies(db:Session = Depends(get_db)):
@@ -46,7 +52,7 @@ def create_company(company: CompanyPost , db: Session =Depends(get_db)):
     return new_company
 
 @app.post("/jobs")
-def create_job(job: JobPost, db: Session = Depends(get_db)):
+def create_job(job: JobPost, db: Session = Depends(get_db) , current_user:str = Depends(get_current_user)):
     company = db.query(models.Company).filter(models.Company.id == job.company_id).first()
     if company is None:
         raise HTTPException(status_code=404, detail="Company not found")
@@ -95,3 +101,15 @@ def register(user: UserRegister, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
     return {"message": "User created successfully"}
+
+@app.post("/login")
+def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    db_user = db.query(models.User).filter(models.User.username == form_data.username).first()
+    if db_user is None:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    if not verify_password(form_data.password, db_user.hashed_password):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    token = create_access_token(data={"sub": db_user.username})
+    return {"access_token": token, "token_type": "bearer"}
