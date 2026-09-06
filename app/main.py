@@ -40,16 +40,57 @@ def health_check():
     return {"status":"ok"}
 
 @app.get("/jobs")
-def get_jobs(db:Session = Depends(get_db)):
-    return db.query(models.Job).all()
+def get_jobs(
+    skip: int = 0,
+    limit: int = 10,
+    title: str | None = None,
+    company_id: int | None = None,
+    db: Session = Depends(get_db)
+):
+    query = db.query(models.Job)
+
+    if title:
+        query = query.filter(models.Job.title.contains(title))
+
+    if company_id:
+        query = query.filter(models.Job.company_id == company_id)
+
+    return query.offset(skip).limit(limit).all()
 
 @app.post("/companies")
-def create_company(company: CompanyPost , db: Session =Depends(get_db)):
+def create_company(company: CompanyPost , db: Session =Depends(get_db), current_user:str = Depends(get_current_user)):
     new_company=models.Company(name=company.name , location =company.location)
     db.add(new_company)
     db.commit()
     db.refresh(new_company)
     return new_company
+
+
+
+@app.put("/companies/{company_id}")
+def update_company(company_id: int, updated_company: CompanyPost, db: Session = Depends(get_db), current_user: str = Depends(get_current_user)):
+    company = db.query(models.Company).filter(models.Company.id == company_id).first()
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+
+    company.name = updated_company.name
+    company.location = updated_company.location
+    db.commit()
+    db.refresh(company)
+    return company
+
+
+@app.delete("/companies/{company_id}")
+def delete_company(company_id: int, db: Session = Depends(get_db), current_user: str = Depends(get_current_user)):
+    company = db.query(models.Company).filter(models.Company.id == company_id).first()
+    if company is None:
+        raise HTTPException(status_code=404, detail="Company not found")
+    db.delete(company)
+    db.commit()
+    return {"message": "Company deleted"}
+
+
+
 
 @app.post("/jobs")
 def create_job(job: JobPost, db: Session = Depends(get_db) , current_user:str = Depends(get_current_user)):
@@ -64,7 +105,7 @@ def create_job(job: JobPost, db: Session = Depends(get_db) , current_user:str = 
     return new_job
 
 @app.delete("/jobs/{job_id}")
-def delete_job(job_id : int , db :Session =Depends(get_db)):
+def delete_job(job_id : int , db :Session =Depends(get_db) , current_user:str = Depends(get_current_user)):
     job=db.query(models.Job).filter(models.Job.id== job_id).first()
     if job is None:
         raise HTTPException(status_code=404 ,detail="job not found")
@@ -74,7 +115,7 @@ def delete_job(job_id : int , db :Session =Depends(get_db)):
 
 
 @app.put("/jobs/{job_id}")
-def update_job(job_id: int, updated_job: JobPost, db: Session = Depends(get_db)):
+def update_job(job_id: int, updated_job: JobPost, db: Session = Depends(get_db), current_user:str = Depends(get_current_user)):
     job = db.query(models.Job).filter(models.Job.id == job_id).first()
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
